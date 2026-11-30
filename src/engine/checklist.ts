@@ -14,8 +14,15 @@ function lowerFirst(s: string): string {
 export function buildChecklist(trip: Trip): ChecklistItem[] {
   const { input, legs, days } = trip;
   const items: ChecklistItem[] = [];
-  const add = (label: string, category: ChecklistItem['category'], detail?: string) =>
-    items.push({ id: 'ck_' + slug(label), label, detail, done: false, category });
+  // slug() truncates to 48 characters, so long labels with a shared prefix (for example two journeys
+  // from Thiruvananthapuram) could get the same id and tick together. Suffix repeats to keep ids unique.
+  const used = new Map<string, number>();
+  const add = (label: string, category: ChecklistItem['category'], detail?: string) => {
+    const base = 'ck_' + slug(label);
+    const n = used.get(base) ?? 0;
+    used.set(base, n + 1);
+    items.push({ id: n ? `${base}-${n + 1}` : base, label, detail, done: false, category });
+  };
 
   legs.forEach((l) => {
     if (!(l.mode in MODES)) {

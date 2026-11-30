@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Download, Plus, ReceiptIndianRupee, Search } from 'lucide-react';
 import type { ExpenseCategory, Trip } from '../types';
 import { useAllTrips, useTrips } from '../store/trips';
-import { CATEGORIES, CATEGORY, tripPhase } from '../engine/expenses';
+import { CATEGORIES, CATEGORY, csvCell, tripPhase } from '../engine/expenses';
 import { Page } from '../components/layout/AppShell';
 import { Avatar, EmptyState, PageHeader, Stat, StatGrid } from '../components/ui/Kit';
 import { Button, ButtonLink } from '../components/ui/Button';
@@ -61,18 +61,15 @@ export default function Expenses() {
   };
 
   const exportCsv = () => {
-    const esc = (v: string | number) => {
-      const s = String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const lines = [['Date', 'Time', 'Trip', 'Title', 'Category', 'Amount (INR)', 'Paid by', 'Split ways', 'Method', 'Note']];
+    const lines: (string | number)[][] = [['Date', 'Time', 'Trip', 'Title', 'Category', 'Amount (INR)', 'Paid by', 'Split ways', 'Method', 'Note']];
     filtered.forEach(({ e, t }) =>
       lines.push([
-        e.date, e.time ?? '', t.input.name, e.title, CATEGORY[e.category].label, String(e.amount),
-        t.travelers.find((p) => p.id === e.paidBy)?.name ?? '', String(e.splitWith.length), METHOD_LABEL[e.method], e.note ?? '',
+        e.date, e.time ?? '', t.input.name, e.title, CATEGORY[e.category].label, e.amount,
+        t.travelers.find((p) => p.id === e.paidBy)?.name ?? '', e.splitWith.length, METHOD_LABEL[e.method], e.note ?? '',
       ]),
     );
-    downloadFile(`itinera-expenses-${toISODate(new Date())}.csv`, lines.map((r) => r.map(esc).join(',')).join('\n'), 'text/csv');
+    // csvCell also stops spreadsheet formulas in titles from shared trips from running.
+    downloadFile(`itinera-expenses-${toISODate(new Date())}.csv`, lines.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv');
   };
 
   return (

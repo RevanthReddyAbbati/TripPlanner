@@ -93,7 +93,9 @@ export function exportICS(trip: Trip) {
     d.setMinutes(d.getMinutes() + Math.round(min));
     return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
   };
-  const esc = (s: string) => s.replace(/[\\,;]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
+  const esc = (s: string) => s.replace(/[\\,;]/g, (m) => '\\' + m).replace(/\r?\n/g, '\\n');
+  // RFC 5545: DTSTAMP must be a UTC date-time (…Z). Event times stay as local "floating" times.
+  const nowUtc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Itinera//Trip Planner//EN', 'CALSCALE:GREGORIAN'];
   trip.days.forEach((d) =>
     d.stops
@@ -102,7 +104,7 @@ export function exportICS(trip: Trip) {
         lines.push(
           'BEGIN:VEVENT',
           `UID:${s.id}@itinera`,
-          `DTSTAMP:${stamp(d.date, 0)}`,
+          `DTSTAMP:${nowUtc}`,
           `DTSTART:${stamp(d.date, s.start)}`,
           `DTEND:${stamp(d.date, s.end)}`,
           `SUMMARY:${esc(s.title)}`,

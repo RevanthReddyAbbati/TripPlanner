@@ -99,7 +99,18 @@ export default function Trips() {
         crumbs={[{ label: 'Workspace', to: '/app/home' }, { label: 'Trips' }]}
         actions={
           <>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                // Reset so choosing the same file again (e.g. after fixing it) fires change again.
+                e.target.value = '';
+                if (f) onImport(f);
+              }}
+            />
             <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => fileRef.current?.click()}>
               Import
             </Button>

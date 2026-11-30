@@ -35,6 +35,12 @@ export function BookingsPanel({ trip, readOnly, actions }: { trip: Trip; readOnl
     let id = modal.editing?.id;
     if (id) actions.updateBooking(id, booking);
     else id = actions.addBooking(booking);
+    // Keep an already-logged expense in step when the booking's amount, title or date is corrected,
+    // otherwise "spent" keeps the old figure.
+    const linked = modal.editing?.expenseId ? trip.expenses.find((e) => e.id === modal.editing!.expenseId) : undefined;
+    if (linked && booking.amount > 0 && (linked.amount !== booking.amount || linked.title !== booking.title || linked.date !== booking.date)) {
+      actions.updateExpense(linked.id, { amount: booking.amount, title: booking.title, date: booking.date });
+    }
     if (logExpensePaidBy && booking.amount > 0) {
       const expenseId = actions.addExpense({
         title: booking.title,

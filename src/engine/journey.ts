@@ -415,7 +415,7 @@ export function buildJourney(trip: Trip, rawLeg: Leg, look: TransportLookups = D
     const arrivalMin = best ? toMin(best.arrives) + best.arrivalDayOffset * 1440 : departMin + leg.durationMin;
     steps.push({
       icon: 'arrive',
-      title: `Get off at ${arrStation ? `${arrStation.name} (${arrStation.code})` : leg.to.name} around ${fmtTime(arrivalMin, false)}${arrivalMin >= 1440 ? ' next day' : ''}`,
+      title: `Get off at ${arrStation ? `${arrStation.name} (${arrStation.code})` : leg.to.name} around ${fmtTime(arrivalMin, false)}${dayLater(arrivalMin)}`,
       detail: 'Trains do not announce every stop. Watch the station boards and track the train on the NTES app. Most stops are only 2–5 minutes.',
       time: arrivalMin,
     });
@@ -442,7 +442,7 @@ export function buildJourney(trip: Trip, rawLeg: Leg, look: TransportLookups = D
     steps.push({ icon: 'board', title: `Board around ${fmtTime(departMin, false)}`, detail: 'Show the m-ticket on your phone. Put big bags in the luggage hold under the bus and keep valuables with you.', time: departMin });
     if (leg.overnight) steps.push({ icon: 'night', title: 'Overnight on the bus', detail: 'Expect a dinner stop around 10–11 PM. Keep your phone charged; most sleeper buses have charging points.' });
     const arr = departMin + leg.durationMin;
-    steps.push({ icon: 'arrive', title: `Arrive around ${fmtTime(arr, false)}${arr >= 1440 ? ' next day' : ''}`, detail: `${b ? `Usual drop point: ${b.drop}. ` : ''}Buses often run 30–60 minutes late. Tell the conductor where you want to get off.`, time: arr });
+    steps.push({ icon: 'arrive', title: `Arrive around ${fmtTime(arr, false)}${dayLater(arr)}`, detail: `${b ? `Usual drop point: ${b.drop}. ` : ''}Buses often run 30–60 minutes late. Tell the conductor where you want to get off.`, time: arr });
     addLastMile(steps, leg, toAccess, toCity, 'bus');
   } else if (kind === 'flight') {
     const air = fromCity?.airport;
@@ -547,6 +547,12 @@ function addLastMile(steps: JourneyStep[], leg: Leg, access: DestinationAccess |
   } else if (legKind(leg.mode) !== 'local') {
     steps.push({ icon: 'lastmile', title: `Get to your stay in ${leg.to.name}`, detail: 'Use a prepaid taxi or auto counter at the exit, or an app cab. Agree on the fare first. Share your stay address with the driver on Google Maps.' });
   }
+}
+
+/** " next day" / " 2 days later" for a minutes-from-departure-day value past midnight. */
+function dayLater(min: number): string {
+  const d = Math.floor(min / 1440);
+  return d <= 0 ? '' : d === 1 ? ' next day' : ` ${d} days later`;
 }
 
 function reverseLastMile(lm: LastMile): string {

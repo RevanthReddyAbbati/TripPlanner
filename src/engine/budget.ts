@@ -41,34 +41,36 @@ export function computeBudget(trip: Trip): Budget {
     });
   });
 
-  // Food: full rate on days with time on the ground; travel-only days need about one meal.
+  // Food: every breakfast, lunch and dinner that falls while the group is away from home, priced at
+  // the nights-weighted price level of the trip. This depends on the trip's span and destinations,
+  // not on which day happens to hold which stop, so the route order doesn't change it.
   // Food prices vary less between places than rooms do, so the destination index counts half.
   const food = FOOD[input.food];
-  let foodTotal = 0;
-  days.forEach((d) => {
-    const idx = dest(d.baseId)?.costIndex ?? 1;
-    const hasGround = d.stops.some((s) => s.kind === 'visit' || s.kind === 'meal' || s.kind === 'custom');
-    foodTotal += food.perDay * (1 + (idx - 1) * 0.5) * (hasGround ? 1 : 0.35);
-  });
+  const away = awayWindow(trip);
+  const meals = away ? countMeals(days.length, away.start, away.end) : days.length * 3;
+  const idx = weightedIndex(trip, nights);
+  const foodTotal = (meals * food.perDay * (1 + (idx - 1) * 0.5)) / 3;
   lines.push({
     key: 'food',
     label: 'Food',
-    detail: `${food.label}, about ${inr(food.perDay)} a day`,
+    detail: `${food.label}, ${meals} meals at about ${inr(food.perDay)} a day`,
     perPerson: roundTo(foodTotal, 10),
     group: 'food',
   });
 
-  // Local transport on sightseeing days
+  // Local transport: calendar days with at least 3 daytime hours spent at destinations.
   const local = LOCAL[input.localTransport];
-  const groundDays = days.filter((d) => d.stops.some((s) => s.kind === 'visit' || s.kind === 'custom'));
-  if (groundDays.length) {
+  const groundDays = away
+    ? countGroundDays(trip, away)
+    : days.filter((d) => d.stops.some((s) => s.kind === 'visit' || s.kind === 'custom')).length;
+  if (groundDays) {
     const vehicles = Math.ceil(n / local.seats);
     const perDay = input.localTransport === 'public' ? local.perDay : (vehicles * local.perDay) / n;
     lines.push({
       key: 'local',
       label: 'Getting around',
-      detail: `${local.label}, ${groundDays.length} day${groundDays.length > 1 ? 's' : ''}`,
-      perPerson: roundTo(perDay * groundDays.length, 10),
+      detail: `${local.label}, ${groundDays} day${groundDays > 1 ? 's' : ''}`,
+      perPerson: roundTo(perDay * groundDays, 10),
       group: 'local',
     });
   }
@@ -102,6 +104,53 @@ export function computeBudget(trip: Trip): Budget {
     cap: input.budgetPerPerson,
     overBy: Math.max(0, perPerson - input.budgetPerPerson),
   };
+}
+
+const MEAL_TIMES = [8 * 60 + 30, 13 * 60, 20 * 60];
+
+/** From leaving home (first leg) to getting back (last leg arrives), in minutes from day 1 00:00. */
+function awayWindow(trip: Trip): { start: number; end: number; arrive: number; leave: number } | null {
+  const legs = trip.legs;
+  if (!legs.length) return null;
+  const first = legs[0];
+  const last = legs[legs.length - 1];
+  return { start: first.departAbs, end: last.departAbs + last.durationMin, arrive: first.departAbs + first.durationMin, leave: last.departAbs };
+}
+
+function countMeals(D: number, start: number, end: number): number {
+  let n = 0;
+  for (let d = 0; d <= D; d++) MEAL_TIMES.forEach((t) => {
+    const abs = d * 1440 + t;
+    if (abs >= start && abs <= end) n++;
+  });
+  return n;
+}
+
+/** Days with >= 3 daytime hours (8 AM–9 PM) on the ground, i.e. away but not on a journey. */
+function countGroundDays(trip: Trip, away: { arrive: number; leave: number }): number {
+  const hops = trip.legs.slice(1, -1);
+  let n = 0;
+  for (let d = 0; d < trip.days.length; d++) {
+    const from = Math.max(d * 1440 + 8 * 60, away.arrive);
+    const to = Math.min(d * 1440 + 21 * 60, away.leave);
+    if (to <= from) continue;
+    let ground = to - from;
+    hops.forEach((h) => {
+      const overlap = Math.min(to, h.departAbs + h.durationMin) - Math.max(from, h.departAbs);
+      if (overlap > 0) ground -= overlap;
+    });
+    if (ground >= 180) n++;
+  }
+  return n;
+}
+
+/** Price level of the trip: destination cost indexes weighted by nights (equal weights if none). */
+function weightedIndex(trip: Trip, nights: Record<string, number>): number {
+  const dests = trip.input.destinations;
+  if (!dests.length) return 1;
+  const total = Object.values(nights).reduce((a, b) => a + b, 0);
+  if (!total) return dests.reduce((a, d) => a + d.costIndex, 0) / dests.length;
+  return dests.reduce((a, d) => a + d.costIndex * (nights[d.id] ?? 0), 0) / total;
 }
 
 export interface Saving {

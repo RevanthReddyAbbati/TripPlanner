@@ -248,7 +248,11 @@ function perDayCost(input: TripInput, dest: Destination): number {
   const rooms = Math.ceil(n / stay.capacity);
   const local = LOCAL[input.localTransport];
   const localPP = input.localTransport === 'public' ? local.perDay : (Math.ceil(n / local.seats) * local.perDay) / n;
-  return ((rooms * stay.rate) / n + FOOD[input.food].perDay + localPP) * dest.costIndex;
+  // Same rules as budget.ts: rooms follow the full price level, food only half of it, and local
+  // transport is a flat day rate, so "about ₹X more" matches what the budget shows after adding.
+  const roomPP = ((rooms * stay.rate) / n) * dest.costIndex;
+  const foodPP = FOOD[input.food].perDay * (1 + (dest.costIndex - 1) * 0.5);
+  return roomPP + foodPP + localPP;
 }
 
 function hopCost(km: number, input: TripInput): number {

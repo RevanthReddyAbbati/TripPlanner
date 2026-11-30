@@ -100,11 +100,19 @@ export function fetchPhoto(title: string): Promise<Photo | null> {
   const p = fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, {
     headers: { Accept: 'application/json' },
   })
-    .then((r) => (r.ok ? (r.json() as Promise<Summary>) : ({} as Summary)))
-    .then((s) => {
-      const photo = toPhoto(s, title);
-      cache()[title] = photo;
-      persist();
+    .then(async (r) => {
+      // Only a definite answer is remembered: a page with or without a usable photo, or no page (404).
+      // Rate limits and server errors (429, 5xx) are transient, so they are retried next time.
+      if (r.status === 404) return { cacheable: true, summary: {} as Summary };
+      if (!r.ok) return { cacheable: false, summary: {} as Summary };
+      return { cacheable: true, summary: (await r.json()) as Summary };
+    })
+    .then(({ cacheable, summary }) => {
+      const photo = toPhoto(summary, title);
+      if (cacheable) {
+        cache()[title] = photo;
+        persist();
+      }
       return photo;
     })
     .catch(() => null) // offline: don't cache, try again next time

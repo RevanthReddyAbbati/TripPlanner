@@ -121,7 +121,17 @@ export function insertStop(day: DayPlan, stop: Omit<Stop, 'id' | 'start' | 'end'
     }
   }
   const prev = stops[at - 1];
-  const start = prev ? prev.end + 15 : 9 * 60;
+  let start = prev ? prev.end + 15 : 9 * 60;
+  // A fixed stop (departure, check-out) right after the slot can't move. If the new stop would run
+  // into it, use the first earlier gap in the day that fits instead of overlapping the departure.
+  const nextFixed = stops.slice(at).find((x) => x.fixed);
+  if (nextFixed && start + durationMin > nextFixed.start - 10) {
+    const gap = firstGap(stops, durationMin);
+    if (gap) {
+      at = gap.index;
+      start = gap.start;
+    }
+  }
   const s: Stop = { id: uid('s_'), start, end: start + durationMin, ...rest };
   stops.splice(at, 0, s);
   // Everything after the new stop moves later by its length so the order holds.
@@ -134,6 +144,18 @@ export function insertStop(day: DayPlan, stop: Omit<Stop, 'id' | 'start' | 'end'
     }
   }
   return retime({ ...day, stops });
+}
+
+/** First free slot between 8 AM and 9:30 PM (10-minute buffers) that can hold `duration`. */
+function firstGap(stops: Stop[], duration: number): { index: number; start: number } | null {
+  let cursor = 8 * 60;
+  for (let i = 0; i <= stops.length; i++) {
+    const next = stops[i];
+    const limit = next ? next.start - 10 : 21 * 60 + 30;
+    if (limit - cursor >= duration) return { index: i, start: cursor };
+    if (next) cursor = Math.max(cursor, next.end + 10);
+  }
+  return null;
 }
 
 export function updateStop(day: DayPlan, stopId: string, patch: Partial<Stop>): DayPlan {

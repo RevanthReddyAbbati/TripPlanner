@@ -123,6 +123,14 @@ export function generateTrip(
   if (out.durationMin > 14 * 60 || ret.durationMin > 14 * 60) {
     warnings.push('One of the long journeys is over 14 hours. A flight or a 3-tier AC train would be more comfortable.');
   }
+  // Train chosen but the researched data shows no direct train on that route.
+  const noDirectTrain = (from: string, to: string, fromName: string, toName: string, mode: TransportMode) => {
+    if (mode !== 'train_sl' && mode !== 'train_3a') return;
+    const c = corridor(from, to);
+    if (c && c.trains.length === 0) warnings.push(`There is no direct train from ${fromName} to ${toName}. The travel guide shows the best way to change trains, or pick a bus or flight.`);
+  };
+  noDirectTrain(input.origin.name, first.id, input.origin.name, first.name, input.transport);
+  noDirectTrain(last.id, input.origin.name, last.name, input.origin.name, input.returnTransport);
   if (outInfo.maxDayKm && out.distanceKm > outInfo.maxDayKm) {
     warnings.push(`Driving ${out.distanceKm} km in one go is a lot. Plan a halt on the way.`);
   }
@@ -136,6 +144,16 @@ export function generateTrip(
 
   legs.push(makeLeg(input.origin.name, input.origin, first.name, first, input.transport, out, outOvernight, outDepart));
 
+  // Nights are shared out BEFORE timing, from the set of destinations and their weights only,
+  // so visiting A then B gives each the same number of nights (and the same cost) as B then A.
+  const probes: number[] = [];
+  for (let k = 0; k < D; k++) {
+    const p = (k + 1) * 1440 + 120; // 2 AM after day k
+    if (p > outArrive && p < retDepart) probes.push(p);
+  }
+  const nights = allocateNights(probes.length, dests, weights);
+  let usedNights = 0;
+
   dests.forEach((dest, i) => {
     const isLast = i === dests.length - 1;
     let end: number;
@@ -143,11 +161,21 @@ export function generateTrip(
       end = retDepart;
     } else {
       const remainingHops = hops.slice(i).reduce((s, h) => s + h.est.durationMin, 0);
-      const available = retDepart - cursor - remainingHops;
-      const share = (available * weights[i]) / Math.max(1, remainingWeight);
-      end = snapDeparture(cursor + share, hops[i].est.durationMin);
+      const hopDur = hops[i].est.durationMin;
+      if (nights[i] > 0) {
+        // Leave the morning after this destination's last night, early enough to arrive by 10 PM.
+        const lastNight = probes[usedNights + nights[i] - 1];
+        const morning = Math.floor(lastNight / 1440) * 1440;
+        end = morning + Math.max(7 * 60, Math.min(HOP_DEPART, 22 * 60 - hopDur));
+      } else {
+        // More destinations than nights: a daytime visit sized by weight.
+        const available = retDepart - cursor - remainingHops;
+        const share = (available * weights[i]) / Math.max(1, remainingWeight);
+        end = snapDeparture(cursor + Math.min(share, 8 * 60), hopDur);
+      }
       const latest = retDepart - remainingHops - (dests.length - i - 1) * 180;
       end = Math.max(cursor + 180, Math.min(end, latest));
+      usedNights += nights[i];
     }
     windows.push({ dest, start: cursor, end });
     remainingWeight -= weights[i];
@@ -319,6 +347,33 @@ function realTrain(from: string, to: string, mode: TransportMode, date: string, 
     .map((t) => ({ t, gap: Math.abs(toMin(t.departs) - preferMin) }))
     .sort((a, b) => a.gap - b.gap)[0].t;
   return { departMin: toMin(best.departs), durationMin: best.durationMin };
+}
+
+/** Moves between destinations leave at 9:30 AM after the last night there. */
+const HOP_DEPART = 9 * 60 + 30;
+
+/**
+ * Split `total` nights across destinations in proportion to their weights (largest remainder).
+ * Order-independent: ties are broken by destination id, never by position in the route.
+ * Every destination gets at least one night when there are enough nights to go round.
+ */
+export function allocateNights(total: number, dests: Destination[], weights: number[]): number[] {
+  const n = dests.length;
+  const out = new Array(n).fill(0);
+  if (total <= 0 || !n) return out;
+  const order = dests.map((_, i) => i).sort((a, b) => weights[b] - weights[a] || dests[a].id.localeCompare(dests[b].id));
+  let left = total;
+  if (total >= n) {
+    order.forEach((i) => (out[i] = 1));
+    left -= n;
+  }
+  const W = weights.reduce((a, b) => a + b, 0) || 1;
+  const quota = weights.map((w) => (left * w) / W);
+  quota.forEach((q, i) => (out[i] += Math.floor(q)));
+  let rest = total - out.reduce((a, b) => a + b, 0);
+  const byRemainder = order.slice().sort((a, b) => quota[b] - Math.floor(quota[b]) - (quota[a] - Math.floor(quota[a])) || dests[a].id.localeCompare(dests[b].id));
+  for (let k = 0; rest > 0 && k < byRemainder.length * 2; k++, rest--) out[byRemainder[k % byRemainder.length]]++;
+  return out;
 }
 
 function destWeight(d: Destination, input: TripInput): number {

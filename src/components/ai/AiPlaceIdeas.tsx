@@ -25,6 +25,8 @@ export function AiPlaceIdeas({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [ideas, setIdeas] = useState<Place[] | null>(null);
+  /** Destination the current ideas were fetched for (they must be added there, not to a later pick). */
+  const [ideasFor, setIdeasFor] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const ctrl = useRef<AbortController | null>(null);
 
@@ -44,6 +46,7 @@ export function AiPlaceIdeas({
       const res = await suggestPlaces(dest, input, { request: request.trim() || undefined, count: 8, signal: c.signal });
       if (c.signal.aborted) return;
       setIdeas(res);
+      setIdeasFor(dest.id);
       if (!res.length) setError('Gemini returned no usable places near this destination. Try describing what you want differently.');
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
@@ -66,7 +69,21 @@ export function AiPlaceIdeas({
             <label htmlFor="ai-dest" className="sr-only">
               Destination
             </label>
-            <select id="ai-dest" className="input" value={destId} onChange={(e) => setDestId(e.target.value)}>
+            <select
+              id="ai-dest"
+              className="input"
+              value={destId}
+              onChange={(e) => {
+                // Ideas belong to the destination they were fetched for: clear them (and any request
+                // in flight) so a place from one destination can't be added to another.
+                ctrl.current?.abort();
+                setLoading(false);
+                setIdeas(null);
+                setIdeasFor(null);
+                setError('');
+                setDestId(e.target.value);
+              }}
+            >
               {destinations.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -142,7 +159,7 @@ export function AiPlaceIdeas({
                   icon={<Plus className="h-4 w-4" />}
                   onClick={() => {
                     setAdded((s) => new Set(s).add(p.id));
-                    onAdd(dest.id, p);
+                    onAdd(ideasFor ?? dest.id, p);
                   }}
                 >
                   {done ? 'Added' : 'Add'}

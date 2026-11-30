@@ -124,7 +124,18 @@ export default function Settings() {
         </Section>
 
         <Section title="Your data" desc="Trips are stored in this browser. Back them up before clearing browser data or switching devices.">
-          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              // Reset so restoring the same backup twice still works.
+              e.target.value = '';
+              if (f) restore(f);
+            }}
+          />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={backup} disabled={!trips.order.length}>
               Download backup

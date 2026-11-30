@@ -171,19 +171,27 @@ export function settle(balances: Balance[]): Settlement[] {
   return out;
 }
 
+/**
+ * One CSV cell. Quotes commas, quotes and line breaks, and prefixes text that a spreadsheet would
+ * run as a formula (=, +, -, @, tab) with an apostrophe. Expense titles can come from shared trips,
+ * so "=HYPERLINK(...)" must never execute when the CSV is opened in Excel or Sheets.
+ * Real numbers are written as-is.
+ */
+export function csvCell(v: string | number): string {
+  let s = String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 export function expensesToCSV(trip: Trip, expenses: Expense[] = trip.expenses): string {
   const name = (id: string) => trip.travelers.find((t) => t.id === id)?.name ?? '';
-  const esc = (v: string | number) => {
-    const s = String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const rows = [['Date', 'Time', 'Title', 'Category', 'Amount (INR)', 'Paid by', 'Split with', 'Method', 'Note']];
+  const rows: (string | number)[][] = [['Date', 'Time', 'Title', 'Category', 'Amount (INR)', 'Paid by', 'Split with', 'Method', 'Note']];
   [...expenses]
     .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))
     .forEach((e) =>
-      rows.push([e.date, e.time ?? '', e.title, CATEGORY[e.category].label, String(e.amount), name(e.paidBy), e.splitWith.map(name).join('; '), e.method, e.note ?? '']),
+      rows.push([e.date, e.time ?? '', e.title, CATEGORY[e.category].label, e.amount, name(e.paidBy), e.splitWith.map(name).join('; '), e.method, e.note ?? '']),
     );
-  return rows.map((r) => r.map(esc).join(',')).join('\n');
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
 }
 
 function round(n: number): number {

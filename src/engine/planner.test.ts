@@ -151,3 +151,50 @@ describe('real train timetables', () => {
     expect(out.durationMin).toBe(t.durationMin);
   });
 });
+
+describe('route order', () => {
+  const base = (ids: string[], over: Partial<TripInput> = {}) =>
+    goaTrip({ destinations: ids.map((id) => findDestination(id)!), days: 5, ...over });
+
+  it('gives each destination the same nights whichever order it is visited in', () => {
+    const a = generateTrip(base(['south-goa', 'gokarna']));
+    const b = generateTrip(base(['gokarna', 'south-goa']));
+    const nights = (t: ReturnType<typeof generateTrip>) => {
+      const m: Record<string, number> = {};
+      t.days.forEach((d) => d.night.type === 'stay' && (m[d.night.destinationId] = (m[d.night.destinationId] ?? 0) + 1));
+      return m;
+    };
+    expect(nights(a)).toEqual(nights(b));
+  });
+
+  it('costs the same both ways when the journeys are equally long (Hyderabad to South Goa or Gokarna)', async () => {
+    const { computeBudget: budget } = await import('./budget');
+    for (const days of [3, 4, 5, 6, 7]) {
+      for (const transport of ['bus_ac', 'bus_nonac', 'car_self'] as const) {
+        const o = { days, transport, returnTransport: transport };
+        const a = budget(generateTrip(base(['south-goa', 'gokarna'], o)));
+        const b = budget(generateTrip(base(['gokarna', 'south-goa'], o)));
+        const lines = (x: typeof a) => Object.fromEntries(x.lines.filter((l) => !/→/.test(l.label) && l.group !== 'activities' && l.group !== 'buffer').map((l) => [l.key, l.perPerson]));
+        expect(lines(a), `${days} days by ${transport}`).toEqual(lines(b));
+      }
+    }
+  });
+
+  it('splits nights by weight without depending on position', async () => {
+    const { allocateNights } = await import('./planner');
+    const d = ['north-goa', 'south-goa', 'gokarna'].map((id) => findDestination(id)!);
+    const w = [10, 10, 5];
+    const a = allocateNights(5, d, w);
+    const b = allocateNights(5, [d[2], d[0], d[1]], [w[2], w[0], w[1]]);
+    expect({ n: a[0], s: a[1], g: a[2] }).toEqual({ n: b[1], s: b[2], g: b[0] });
+    expect(a.reduce((x, y) => x + y, 0)).toBe(5);
+  });
+
+  it('compares route orders and only recommends a clearly better one', async () => {
+    const { compareRouteOrders } = await import('./routeOrder');
+    const cmp = compareRouteOrders(base(['south-goa', 'gokarna', 'north-goa']))!;
+    expect(cmp.options).toHaveLength(6);
+    expect(cmp.options[0].perPerson).toBeLessThanOrEqual(cmp.current.perPerson);
+    if (cmp.better) expect(cmp.better.savesINR >= 100 || cmp.better.savesMin >= 45).toBe(true);
+  });
+});

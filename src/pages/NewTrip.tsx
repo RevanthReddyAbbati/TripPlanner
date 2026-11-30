@@ -18,10 +18,11 @@ import { FOOD_OPTIONS, INTERESTS, LOCAL_OPTIONS, PACE_OPTIONS, STAY_OPTIONS, TRA
 import { Spinner } from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
 import { inr, plural } from '../lib/format';
-import { fmtDate, fmtDuration, nextSaturday } from '../lib/time';
+import { fmtDate, fmtDuration, nextSaturday, toISODate } from '../lib/time';
 import { MODES } from '../engine/rates';
 import { AiDescribeTrip, type DescribeResult } from '../components/ai/AiDescribeTrip';
 import { WizardNearby } from '../components/nearby/WizardNearby';
+import { RouteOrderCard } from '../components/route/RouteOrderCard';
 
 const STEPS = ['Where', 'When and who', 'How you travel', 'Review'] as const;
 
@@ -376,7 +377,7 @@ export default function NewTrip() {
           {step === 1 && (
             <div className="grid gap-6 sm:grid-cols-2">
               <Field label="Start date" htmlFor="start" hint={`Day 1 is ${fmtDate(input.startDate)}.`}>
-                <input id="start" type="date" className="input" value={input.startDate} onChange={(e) => e.target.value && set('startDate', e.target.value)} />
+                <input id="start" type="date" className="input" min={toISODate(new Date())} value={input.startDate} onChange={(e) => e.target.value && set('startDate', e.target.value)} />
               </Field>
               <Field label="Number of days" htmlFor="days" hint="Including travel days.">
                 <Stepper id="days" value={input.days} min={1} max={30} onChange={(n) => set('days', n)} suffix="days" />
@@ -483,6 +484,15 @@ export default function NewTrip() {
                   {w}
                 </p>
               ))}
+              {input.destinations.length > 1 && (
+                <RouteOrderCard
+                  input={input}
+                  onApply={(order) => {
+                    setInput((s) => ({ ...s, destinations: order }));
+                    toast('Route order updated.');
+                  }}
+                />
+              )}
               <WizardNearby
                 input={input}
                 onAddDestination={(d, extraDays) => {
@@ -573,7 +583,8 @@ function Row({ k, v }: { k: string; v: string }) {
 function validate(i: TripInput): { where?: string; when?: string } {
   const out: { where?: string; when?: string } = {};
   if (!i.destinations.length) out.where = 'Add at least one destination.';
-  if (i.days < 1 || i.days > 30) out.when = 'Pick between 1 and 30 days.';
+  if (i.startDate < toISODate(new Date())) out.when = 'Pick a start date from today onwards.';
+  else if (i.days < 1 || i.days > 30) out.when = 'Pick between 1 and 30 days.';
   else if (i.travelers < 1) out.when = 'Add at least one traveller.';
   else if (i.budgetPerPerson < 1000) out.when = 'Set a budget of at least ₹1,000 per person.';
   return out;

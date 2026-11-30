@@ -3,10 +3,11 @@
 // For heavy production traffic, point these URLs at your own instances or a paid provider.
 import type { Destination, GeoPoint, Interest, Place } from '../types';
 import { slug } from '../lib/format';
+import { overpassQuery } from './overpass';
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 const OSRM = 'https://router.project-osrm.org';
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Overpass servers and fallback live in ./overpass.ts.
 
 export interface SearchResult extends GeoPoint {
   id: string;
@@ -117,9 +118,8 @@ export async function fetchAttractions(c: GeoPoint, radius = 15000, signal?: Abo
   nwr(around:${radius},${c.lat},${c.lon})[waterway=waterfall][name];
 );
 out center 60;`;
-  const res = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-  if (!res.ok) throw new Error('Overpass unavailable');
-  const data = (await res.json()) as { elements: OverpassEl[] };
+  // Tries the main server, then a mirror, each with its own time limit (see ./overpass.ts).
+  const data = await overpassQuery<{ elements: OverpassEl[] }>(q, signal);
   const seen = new Set<string>();
   const out: Place[] = [];
   for (const e of data.elements) {

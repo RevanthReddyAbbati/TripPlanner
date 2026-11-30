@@ -76,6 +76,8 @@ export const useTrips = create<TripState>()(
           const now = new Date().toISOString();
           const copy: Trip = structuredClone({ ...t, id: uid('trip_'), createdAt: now, updatedAt: now, status: 'draft' as const, expenses: [], bookings: [] });
           copy.input.name = `${t.input.name} (copy)`;
+          // A copy is a fresh plan: no bookings or expenses, so nothing on its checklist is done yet.
+          copy.checklist = copy.checklist.map((c) => ({ ...c, done: false }));
           set((s) => ({ trips: { ...s.trips, [copy.id]: copy }, order: [copy.id, ...s.order] }));
           return copy.id;
         },
@@ -135,7 +137,13 @@ export const useTrips = create<TripState>()(
         },
         updateBooking: (id, bookingId, patch) =>
           patchTrip(id, (t) => ({ ...t, bookings: t.bookings.map((x) => (x.id === bookingId ? { ...x, ...patch } : x)) })),
-        removeBooking: (id, bookingId) => patchTrip(id, (t) => ({ ...t, bookings: t.bookings.filter((x) => x.id !== bookingId) })),
+        removeBooking: (id, bookingId) =>
+          patchTrip(id, (t) => ({
+            ...t,
+            bookings: t.bookings.filter((x) => x.id !== bookingId),
+            // The expense stays (money was spent), but it no longer points at a booking that's gone.
+            expenses: t.expenses.map((e) => (e.bookingId === bookingId ? { ...e, bookingId: undefined } : e)),
+          })),
 
         clearAll: () => set({ trips: {}, order: [] }),
       };

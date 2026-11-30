@@ -5,6 +5,7 @@ import { Field, OptionCards, Stepper, Chip } from '../ui/Fields';
 import { Button } from '../ui/Button';
 import { Avatar, Card } from '../ui/Kit';
 import { FOOD_OPTIONS, INTERESTS, LOCAL_OPTIONS, PACE_OPTIONS, STAY_OPTIONS, TRANSPORT_OPTIONS } from '../options';
+import { RouteOrderCard } from '../route/RouteOrderCard';
 
 /** Travellers plus the trip's inputs, with a rebuild of the plan. */
 export function TripSettingsPanel({ trip, onRebuild, onRenameTraveler }: { trip: Trip; onRebuild: (patch: Partial<TripInput>) => void; onRenameTraveler: (id: string, name: string) => void }) {
@@ -14,6 +15,8 @@ export function TripSettingsPanel({ trip, onRebuild, onRenameTraveler }: { trip:
   const dirty = JSON.stringify(draft) !== JSON.stringify(input);
 
   return (
+    <div className="space-y-6">
+    {input.destinations.length > 1 && <RouteOrderCard input={input} onApply={(order) => onRebuild({ destinations: order })} />}
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Card
         title="Plan settings"
@@ -99,6 +102,7 @@ export function TripSettingsPanel({ trip, onRebuild, onRenameTraveler }: { trip:
         ))}
         <p className="px-5 py-3 text-[12.5px] text-muted">To add or remove people, change Travellers in plan settings and rebuild. People who already have expenses are kept.</p>
       </Card>
+    </div>
     </div>
   );
 }

@@ -56,10 +56,12 @@ export function NearbySuggestions({
   const toast = useToast();
   const all = useMemo(() => nearbySuggestions(trip), [trip]);
   const list = useMemo(() => {
-    const merged = [...ai, ...all];
+    // AI ideas are fetched once; drop any that have since been added to the plan.
+    const planned = new Set(trip.days.flatMap((d) => d.stops.map((s) => s.title.trim().toLowerCase())));
+    const merged = [...ai.filter((s) => !planned.has(s.title.trim().toLowerCase())), ...all];
     const f = filter === 'all' ? merged : merged.filter((s) => s.kind === filter);
     return limit ? f.slice(0, limit) : f;
-  }, [all, ai, filter, limit]);
+  }, [all, ai, filter, limit, trip.days]);
 
   const addStop = (s: NearbySuggestion, dayIndex: number) => {
     if (!actions || s.action.type === 'add-destination') return;
@@ -81,6 +83,7 @@ export function NearbySuggestions({
       }),
     );
     setPicking(null);
+    setAi((a) => a.filter((x) => x.id !== s.id));
     toast(`Added ${place.name} to day ${dayIndex + 1}.`);
   };
 
@@ -283,8 +286,10 @@ function AiIdeas({ trip, onResults }: { trip: Trip; onResults: (s: NearbySuggest
   const [error, setError] = useState('');
   if (!ready || !trip.input.destinations.length) return null;
 
+  // The picked destination can disappear after a rebuild; fall back to the first one rather than doing nothing.
+  const current = trip.input.destinations.find((d) => d.id === destId) ?? trip.input.destinations[0];
   const run = async () => {
-    const dest = trip.input.destinations.find((d) => d.id === destId);
+    const dest = current;
     if (!dest) return;
     setBusy(true);
     setError('');
@@ -301,7 +306,7 @@ function AiIdeas({ trip, onResults }: { trip: Trip; onResults: (s: NearbySuggest
   return (
     <div className="ml-auto flex flex-wrap items-center gap-2">
       {trip.input.destinations.length > 1 && (
-        <select aria-label="Destination for AI ideas" className="input h-8 w-auto text-[12.5px]" value={destId} onChange={(e) => setDestId(e.target.value)}>
+        <select aria-label="Destination for AI ideas" className="input h-8 w-auto text-[12.5px]" value={current?.id ?? ''} onChange={(e) => setDestId(e.target.value)}>
           {trip.input.destinations.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}

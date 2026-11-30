@@ -18,8 +18,10 @@ export function fmtTime(min: number, withDayMarker = true): string {
 
 /** Minutes → "13h 20m". */
 export function fmtDuration(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
+  // Round first so 119.7 shows "2h", not "1h 60m".
+  const total = Math.max(0, Math.round(min));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (!h) return `${m}m`;
   return m ? `${h}h ${m}m` : `${h}h`;
 }

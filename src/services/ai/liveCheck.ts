@@ -7,6 +7,7 @@
 import type { Trip } from '../../types';
 import type { JourneyPlan } from '../../engine/journey';
 import { generateGrounded, parseJSON, type WebSource } from './gemini';
+import { toISODate } from '../../lib/time';
 
 export type RunsOnDate = 'yes' | 'no' | 'unknown';
 export type ServiceStatus = 'normal' | 'cancelled' | 'diverted' | 'rescheduled' | 'unknown';
@@ -72,7 +73,8 @@ export function buildLivePrompt(trip: Trip, j: JourneyPlan): string {
   const known = [...j.options, ...j.alternatives]
     .map((o) => `- ${o.kind}${o.number ? ` ${o.number}` : ''} ${o.name}${o.departs ? `, dep ${o.departs} ${o.fromLabel}, arr ${o.arrives} ${o.toLabel}` : ''}${o.runsOnText ? `, runs ${o.runsOnText}` : ''}`)
     .join('\n');
-  return `Today is ${new Date().toISOString().slice(0, 10)}. A group of ${trip.input.travelers} is travelling from ${j.fromName} to ${j.toName}, India, on ${weekday} ${j.date}, by ${j.modeLabel}${j.overnight ? ' (overnight)' : ''}, leaving around ${String(Math.floor(j.departMin / 60)).padStart(2, '0')}:${String(j.departMin % 60).padStart(2, '0')}.
+  // Local date, not UTC: between midnight and 5:30 AM in India, toISOString() still says yesterday.
+  return `Today is ${toISODate(new Date())}. A group of ${trip.input.travelers} is travelling from ${j.fromName} to ${j.toName}, India, on ${weekday} ${j.date}, by ${j.modeLabel}${j.overnight ? ' (overnight)' : ''}, leaving around ${String(Math.floor(j.departMin / 60)).padStart(2, '0')}:${String(j.departMin % 60).padStart(2, '0')}.
 
 Services already in our database (from timetables checked earlier):
 ${known || '- none on file'}

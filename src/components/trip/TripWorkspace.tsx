@@ -84,6 +84,17 @@ export function TripWorkspace({ trip, readOnly, actions }: { trip: Trip; readOnl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, editable]);
 
+  // A rebuild can shorten the trip (fewer days, moved dates): never keep pointing at a day that's gone.
+  const dayCount = trip.days.length;
+  useEffect(() => {
+    if (day !== 'all' && day >= dayCount) {
+      setDay(0);
+      setActive(undefined);
+    }
+    if (addingTo != null && addingTo >= dayCount) setAddingTo(null);
+  }, [day, dayCount, addingTo]);
+  const safeDay: number | 'all' = day !== 'all' && day >= dayCount ? 0 : day;
+
   const addToDay = (dayIndex: number, r: AddPlaceResult) => {
     if (!actions) return;
     if (r.isNew) actions.addPlace(r.destinationId, r.place);
@@ -107,7 +118,8 @@ export function TripWorkspace({ trip, readOnly, actions }: { trip: Trip; readOnl
 
   const fromMap = (req: MapAddRequest) => {
     if (day === 'all') return;
-    const destId = trip.days[day].baseId ?? trip.input.destinations[0].id;
+    const destId = trip.days[day]?.baseId ?? trip.input.destinations[0]?.id;
+    if (!trip.days[day] || !destId) return;
     addToDay(day, {
       destinationId: destId,
       isNew: true,
@@ -132,7 +144,7 @@ export function TripWorkspace({ trip, readOnly, actions }: { trip: Trip; readOnl
       <TripMap
         key={tab === 'map' ? 'map-tab' : 'plan-tab'}
         trip={trip}
-        day={day}
+        day={safeDay}
         activeStopId={active}
         onSelectStop={(d, id) => {
           setDay((cur) => (cur === 'all' ? cur : d));
@@ -183,11 +195,11 @@ export function TripWorkspace({ trip, readOnly, actions }: { trip: Trip; readOnl
           )}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]">
             <div className={clsx('min-w-0', tab === 'map' && 'hidden xl:block')}>
-              <DayTabs trip={trip} day={day} onDay={(d) => { setDay(d); setActive(undefined); }} />
+              <DayTabs trip={trip} day={safeDay} onDay={(d) => { setDay(d); setActive(undefined); }} />
               <div className="mt-3">
                 <Itinerary
                   trip={trip}
-                  day={day}
+                  day={safeDay}
                   onDay={setDay}
                   activeStopId={active}
                   onActivate={(_, id) => setActive(id)}
@@ -213,7 +225,7 @@ export function TripWorkspace({ trip, readOnly, actions }: { trip: Trip; readOnl
             <div className={clsx('min-w-0 xl:sticky xl:top-[4.5rem] xl:self-start', tab === 'plan' && 'hidden xl:block')}>
               {tab === 'map' && (
                 <div className="mb-3 xl:hidden">
-                  <DayTabs trip={trip} day={day} onDay={(d) => { setDay(d); setActive(undefined); }} />
+                  <DayTabs trip={trip} day={safeDay} onDay={(d) => { setDay(d); setActive(undefined); }} />
                 </div>
               )}
               <div className="h-[70vh] min-h-[420px] xl:h-[calc(100vh-8rem)] xl:max-h-[820px]">{map}</div>
